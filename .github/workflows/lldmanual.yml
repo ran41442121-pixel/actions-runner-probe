@@ -5,18 +5,38 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
-      - name: inspect lld@20 linkage
+      - name: extract and relocate lld@20 bottle
         run: |
-          set +e
+          set -euo pipefail
           TOKEN=$(curl -fsSL "https://ghcr.io/token?service=ghcr.io&scope=repository:homebrew/core/lld/20:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
           mkdir -p "$RUNNER_TEMP/lld20"
           curl -fsSL -H "Authorization: Bearer $TOKEN" -o "$RUNNER_TEMP/lld20.tar.gz" "https://ghcr.io/v2/homebrew/core/lld/20/blobs/sha256:d4a01c675382bd918542b3a035a8731dd338c94cf1d67769fa2aa5cc84ef4a15"
           tar -xzf "$RUNNER_TEMP/lld20.tar.gz" -C "$RUNNER_TEMP/lld20"
-          LD="$RUNNER_TEMP/lld20/lld@20/20.1.8/bin/lld"
-          echo "--- otool ---"; otool -L "$LD"
-          echo "--- rpaths ---"; otool -l "$LD" | grep -A2 -E 'LC_RPATH|LC_LOAD_DYLIB' | head -50
-          echo "--- llvm dirs ---"; ls -la /usr/local/opt/llvm@20/lib | grep -i LLVM | head -15
-          ls -la /usr/local/Cellar/llvm@20/*/lib 2>/dev/null | grep -i LLVM | head -15
-          echo "--- dyld attempt ---"; "$LD" --version
-          echo "--- xcode lld search ---"; find /Applications/Xcode_26.6.app -name 'ld.lld' -o -name 'ld64.lld' 2>/dev/null | head -10
-          echo "--- brew llvm bin ---"; ls /usr/local/opt/llvm@20/bin | grep -E 'lld|ld' | head -20
+          python3 - "$RUNNER_TEMP/lld20" <<'PY'
+          import pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          old = b'@@HOMEBREW_PREFIX@@'
+          new = b'/usr/local'
+          changed = []
+          for p in root.rglob('*'):
+              if not p.is_file() or p.is_symlink(): continue
+              data = p.read_bytes()
+              if old not in data: continue
+              out = bytearray(); pos = 0
+              while True:
+                  i = data.find(old, pos)
+                  if i < 0: out += data[pos:]; break
+                  out += data[pos:i]
+                  j = data.find(b'\x00', i + len(old))
+                  if j < 0: raise SystemExit('unterminated path in ' + str(p))
+                  whole = data[i:j + 1]
+                  repl = new + whole[len(old):]
+                  out += repl + b'\x00' * (len(whole) - len(repl))
+                  pos = j + 1
+              p.write_bytes(out); changed.append(str(p.relative_to(root)))
+          print('relocated', len(changed)); print('\n'.join(changed[:30]))
+          PY
+          find "$RUNNER_TEMP/lld20" -type f -perm +111 -print0 | xargs -0 -n1 codesign --force --sign - >/dev/null 2>&1 || true
+          LD="$RUNNER_TEMP/lld20/lld@20/20.1.8/bin/ld.lld"
+          otool -L "$LD" | grep -i llvm || true
+          "$LD" --version
