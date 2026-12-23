@@ -1,0 +1,23 @@
+name: runner probe 2
+on: workflow_dispatch
+jobs:
+  macos15arm:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - run: echo macos15arm ok; sw_vers; uname -m; xcodebuild -version; ls /Applications | grep -i '^Xcode' || true
+  macos26intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 5
+    steps:
+      - run: echo macos26intel ok; sw_vers; uname -m; xcodebuild -version
+  macoslatest:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo macoslatest ok; sw_vers; uname -m; xcodebuild -version
+  macos15intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - run: echo macos15intel ok; sw_vers; uname -m; xcodebuild -version
