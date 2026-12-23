@@ -1,0 +1,20 @@
+name: lld manual bottle
+on: workflow_dispatch
+jobs:
+  lld:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: extract lld@20 bottle directly
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsSL "https://ghcr.io/token?service=ghcr.io&scope=repository:homebrew/core/lld/20:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          mkdir -p "$RUNNER_TEMP/lld20"
+          curl -fsSL -H "Authorization: Bearer $TOKEN" -o "$RUNNER_TEMP/lld20.tar.gz" "https://ghcr.io/v2/homebrew/core/lld/20/blobs/sha256:d4a01c675382bd918542b3a035a8731dd338c94cf1d67769fa2aa5cc84ef4a15"
+          echo "d4a01c675382bd918542b3a035a8731dd338c94cf1d67769fa2aa5cc84ef4a15  $RUNNER_TEMP/lld20.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/lld20.tar.gz" -C "$RUNNER_TEMP/lld20"
+          LD="$RUNNER_TEMP/lld20/lld@20/20.1.8/bin/ld.lld"
+          ls -la "$RUNNER_TEMP/lld20/lld@20/20.1.8/bin"
+          "$LD" --version
+          otool -L "$LD" | head -12
+          "$LD" -v 2>&1 | head -3 || true
