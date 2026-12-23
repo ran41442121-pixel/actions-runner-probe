@@ -1,0 +1,16 @@
+name: intel toolchain probe
+on: workflow_dispatch
+jobs:
+  tools:
+    runs-on: macos-26-intel
+    timeout-minutes: 5
+    steps:
+      - name: inspect tools
+        run: |
+          uname -m; sw_vers; xcodebuild -version
+          for t in clang clang++ ld.lld ld64.lld lld meson ninja patch cmake; do printf '%-12s ' "$t"; command -v "$t" || echo MISSING; done
+          echo "brew prefix llvm@20: $(brew --prefix llvm@20 2>/dev/null || true)"
+          ls /usr/local/opt/llvm@20/bin 2>/dev/null | grep -E '^(clang\+\+|ld|lld)' | head -20 || true
+          ls /usr/local/opt/llvm/bin 2>/dev/null | grep -E '^(clang\+\+|ld|lld)' | head -20 || true
+          brew list --versions llvm llvm@20 lld cmake meson ninja 2>/dev/null || true
+          ls /Applications | grep -i '^Xcode' || true
